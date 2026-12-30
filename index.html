@@ -18,11 +18,10 @@
       linkTikTok: "https://www.tiktok.com", // Link TikTok
       giaoDien: "dark",                     // Mặc định: "dark" (Tối) hoặc "light" (Sáng)
 
-      // DANH SÁCH MỤC TẢI (danhMuc gồm: "GTAV", "Mod Xe", "Đồ Họa")
+      // DANH SÁCH MỤC TẢI (KHÔNG CẦN ID — GHI TÊN danhMuc NÀO LÀ TỰ HIỆN TAB MỤC ĐÓ)
       danhSach: [
         {
-          id: "gtav-adr",
-          danhMuc: "GTAV",
+          danhMuc: "GTAV",                  // Ghi tên mục bất kỳ (VD: "GTAV", "Mod Xe", "Đồ Họa", "Mod Súng"...)
           ten: "GTA V — Bản Android",
           moTa: "Bản GTA V cho Android kèm File Data 20GB & 10GB Online.",
           heDieuHanh: "ADR",                // Nhãn góc trên phải ảnh: "ADR" hoặc "iOS"
@@ -35,7 +34,6 @@
           ]
         },
         {
-          id: "gtav-ios",
           danhMuc: "GTAV",
           ten: "GTA V — Bản iOS",
           moTa: "Bản GTA V cho iPhone / iPad kèm File Data 20GB & 10GB Online.",
@@ -49,7 +47,6 @@
           ]
         },
         {
-          id: "mod-xe-1",
           danhMuc: "Mod Xe",
           ten: "Pack Mod Siêu Xe Widebody",
           moTa: "Tuyển tập siêu xe độ neon, âm thanh pô nổ và drift mượt.",
@@ -57,7 +54,6 @@
           nut: [{ ten: "Link Tải", link: "" }]
         },
         {
-          id: "do-hoa-1",
           danhMuc: "Đồ Họa",
           ten: "Đồ Họa GTA V Sunset ENB",
           moTa: "Ánh sáng hoàng hôn sắc nét, giữ FPS ổn định.",
@@ -190,7 +186,9 @@
 
   <!-- PHẦN CHẠY WEB (KHÔNG CẦN SỬA) -->
   <script>
-    const DANH_MUC = ["Tất cả", "GTAV", "Mod Xe", "Đồ Họa"];
+    // Tự động lấy danh sách mục từ CAI_DAT.danhSach (thêm danhMuc mới là tự hiện nút lọc)
+    const DANH_SACH = (CAI_DAT.danhSach || []).map((item, idx) => ({ ...item, _idx: idx }));
+    const DANH_MUC = ["Tất cả", ...Array.from(new Set(DANH_SACH.map(i => (i.danhMuc || "Khác").trim()).filter(Boolean)))];
     let mucDangChon = "Tất cả";
     let theme = "dark";
     let toastTimer = null;
@@ -245,10 +243,10 @@
       document.getElementById("btnXoaTim").classList.toggle("hidden", !q);
       if (!q) return drop.classList.add("hidden");
 
-      const list = CAI_DAT.danhSach.filter(i => khopTuKhoa(i, q));
+      const list = DANH_SACH.filter(i => khopTuKhoa(i, q));
       drop.innerHTML = list.length
         ? list.map(i => `
-            <button type="button" data-jump="${esc(i.id)}" class="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs hover:bg-green-500/10">
+            <button type="button" data-jump="${i._idx}" class="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs hover:bg-green-500/10">
               <span class="truncate font-bold">${esc(i.ten)}</span>
               <span class="muted shrink-0">${esc(i.heDieuHanh || i.danhMuc)}</span>
             </button>`).join("")
@@ -258,7 +256,7 @@
 
     function veDanhSach() {
       const q = document.getElementById("oTimKiem").value.trim();
-      const list = CAI_DAT.danhSach.filter(i => {
+      const list = DANH_SACH.filter(i => {
         if (!q && mucDangChon !== "Tất cả" && i.danhMuc !== mucDangChon) return false;
         return khopTuKhoa(i, q);
       });
@@ -274,7 +272,7 @@
             ? `<img src="${esc(item.logoNho)}" alt="" class="h-full w-full object-cover" />`
             : `<i data-lucide="sparkles" class="h-5 w-5 text-green-500"></i>`;
           return `
-            <article id="card-${esc(item.id)}" class="box sm:col-span-2 lg:col-span-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl p-3.5">
+            <article id="card-${item._idx}" class="box sm:col-span-2 lg:col-span-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl p-3.5">
               <div class="flex items-center gap-3 min-w-0">
                 <div class="soft flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl">${logo}</div>
                 <div class="min-w-0">
@@ -282,7 +280,7 @@
                   <p class="muted truncate text-xs">${esc(item.moTa)}</p>
                 </div>
               </div>
-              <button type="button" data-id="${esc(item.id)}" data-idx="0" class="btn-tai inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl bg-green-500 px-5 py-2.5 text-xs sm:text-sm font-extrabold text-slate-950 hover:bg-green-400 transition">
+              <button type="button" data-item="${item._idx}" data-idx="0" class="btn-tai inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl bg-green-500 px-5 py-2.5 text-xs sm:text-sm font-extrabold text-slate-950 hover:bg-green-400 transition">
                 <i data-lucide="download" class="h-4 w-4"></i>${esc(nut.ten)}
               </button>
             </article>`;
@@ -298,14 +296,14 @@
           : "";
         const cacNut = laGtav ? (item.nut || []) : [(item.nut && item.nut[0]) || { ten: "Link Tải", link: "" }];
         const nutHtml = cacNut.map((n, i) => `
-          <button type="button" data-id="${esc(item.id)}" data-idx="${i}" class="btn-tai inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm transition ${
+          <button type="button" data-item="${item._idx}" data-idx="${i}" class="btn-tai inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm transition ${
             i === 0 ? "bg-green-500 font-extrabold text-slate-950 hover:bg-green-400" : "soft font-bold hover:border-green-500"
           }">
             <i data-lucide="${i === 0 ? "download" : "hard-drive-download"}" class="h-4 w-4"></i>${esc(n.ten)}
           </button>`).join("");
 
         return `
-          <article id="card-${esc(item.id)}" class="box flex flex-col overflow-hidden rounded-2xl">
+          <article id="card-${item._idx}" class="box flex flex-col overflow-hidden rounded-2xl">
             <div class="relative ${laGtav ? "aspect-video" : "aspect-[16/8]"} bg-black">
               <img src="${esc(layAnh(item))}" alt="${esc(item.ten)}" class="h-full w-full object-cover" />
               ${osHtml}
@@ -384,7 +382,7 @@
     document.getElementById("khungFile").addEventListener("click", (e) => {
       const b = e.target.closest(".btn-tai");
       if (!b) return;
-      const item = CAI_DAT.danhSach.find(i => i.id === b.dataset.id);
+      const item = DANH_SACH[Number(b.dataset.item)];
       const nut = item && item.nut && item.nut[Number(b.dataset.idx)];
       if (!nut) return;
       if (nut.link) {
