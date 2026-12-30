@@ -11,7 +11,7 @@
   <script>
     const CAI_DAT = {
       tenWeb: "VT MODGTAV",                 // Tên web ở đầu trang & banner
-      logoWeb: "imgg/logo.PNG",                          // Link ảnh logo đầu trang (để "" sẽ hiện chữ VT)
+      logoWeb: "imgg/logo.PNG",             // Link ảnh logo đầu trang (để "" sẽ hiện chữ VT)
       anhBanner: "",                        // Link ảnh banner chính (để "" dùng ảnh GTA V mặc định)
       moTaBanner: "Kho tải GTA V (ADR & iOS), Mod Xe và Đồ Họa sạch, tải nhanh.",
       linkTelegram: "https://t.me",         // Link Telegram
@@ -62,6 +62,35 @@
         }
       ]
     };
+
+    // TỰ ĐỘNG TẢI TRƯỚC (PRELOAD) TOÀN BỘ ẢNH GITHUB NGAY KHI VỪA MỞ WEB
+    const KHO_ANH_TAI_TRUOC = new Map();
+    (function taiTruocTatCaAnh() {
+      const urls = new Set();
+      if (CAI_DAT.logoWeb) urls.add(CAI_DAT.logoWeb);
+      if (CAI_DAT.anhBanner) urls.add(CAI_DAT.anhBanner);
+      (CAI_DAT.danhSach || []).forEach(item => {
+        if (item.anh) urls.add(item.anh);
+        if (item.logoNho) urls.add(item.logoNho);
+      });
+      urls.forEach(url => {
+        // 1. Khai báo preload ưu tiên cao trong <head> để trình duyệt kéo song song ngay lập tức
+        const link = document.createElement("link");
+        link.rel = "preload";
+        link.as = "image";
+        link.href = url;
+        link.fetchPriority = "high";
+        document.head.appendChild(link);
+
+        // 2. Giữ sẵn bản Image trong RAM + giải mã trước để khi hiện ra không bị giật hay cắt nửa ảnh
+        const img = new Image();
+        img.decoding = "async";
+        img.fetchPriority = "high";
+        img.src = url;
+        if (img.decode) img.decode().catch(() => {});
+        KHO_ANH_TAI_TRUOC.set(url, img);
+      });
+    })();
   </script>
   <!-- ========================== HẾT PHẦN CHỈNH SỬA ========================== -->
 
@@ -103,6 +132,28 @@
       letter-spacing: 0.05em;
     }
     .flash { outline: 2px solid #22c55e; }
+
+    /* Hiệu ứng nền mượt khi ảnh GitHub đang tải (tránh bị đen nửa ảnh) */
+    .img-wrap {
+      background: linear-gradient(110deg, #161b22 25%, #222b38 50%, #161b22 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.3s ease-in-out infinite;
+    }
+    .img-wrap.loaded {
+      animation: none;
+      background: #0d1117;
+    }
+    .img-smooth {
+      opacity: 0;
+      transition: opacity 0.22s ease-out;
+    }
+    .img-smooth.ready {
+      opacity: 1;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
   </style>
 </head>
 <body class="min-h-screen">
@@ -128,8 +179,8 @@
 
     <!-- BANNER CHÍNH -->
     <section class="overflow-hidden rounded-2xl border border-slate-800 bg-[#161b22]">
-      <div class="relative aspect-[16/9] sm:aspect-[21/9] w-full bg-black">
-        <img id="imgBanner" src="" alt="Banner" class="h-full w-full object-cover" />
+      <div class="img-wrap relative aspect-[16/9] sm:aspect-[21/9] w-full">
+        <img id="imgBanner" src="" alt="Banner" loading="eager" decoding="async" fetchpriority="high" class="img-smooth h-full w-full object-cover" />
         <div class="absolute inset-0 bg-gradient-to-t from-[#161b22] via-black/30 to-transparent"></div>
       </div>
 
@@ -186,14 +237,12 @@
 
   <!-- PHẦN CHẠY WEB (KHÔNG CẦN SỬA) -->
   <script>
-    // Tự động lấy danh sách mục từ CAI_DAT.danhSach (thêm danhMuc mới là tự hiện nút lọc)
     const DANH_SACH = (CAI_DAT.danhSach || []).map((item, idx) => ({ ...item, _idx: idx }));
     const DANH_MUC = ["Tất cả", ...Array.from(new Set(DANH_SACH.map(i => (i.danhMuc || "Khác").trim()).filter(Boolean)))];
     let mucDangChon = "Tất cả";
     let theme = "dark";
     let toastTimer = null;
 
-    // Bỏ dấu tiếng Việt để tìm không dấu
     const boDau = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").trim();
     const esc = (s) => String(s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
 
@@ -220,6 +269,34 @@
       if (item.anh) return item.anh;
       if (item.danhMuc === "Mod Xe") return ANH_MAC_DINH[1];
       return ANH_MAC_DINH[0];
+    }
+
+    function layAnhDuPhong(item) {
+      return item && item.danhMuc === "Mod Xe" ? ANH_MAC_DINH[1] : ANH_MAC_DINH[0];
+    }
+
+    // Kích hoạt hiện ảnh mượt & tự dùng ảnh dự phòng nếu link ảnh lỗi
+    function kichHoatHienAnh(root) {
+      (root || document).querySelectorAll("img.img-smooth").forEach(img => {
+        const markReady = () => {
+          img.classList.add("ready");
+          const wrap = img.closest(".img-wrap");
+          if (wrap) wrap.classList.add("loaded");
+        };
+        if (img.complete && img.naturalWidth > 0) {
+          markReady();
+        } else {
+          img.addEventListener("load", markReady, { once: true });
+          img.addEventListener("error", () => {
+            const fb = img.dataset.fallback;
+            if (fb && img.src !== fb) {
+              img.src = fb;
+            } else {
+              markReady();
+            }
+          }, { once: true });
+        }
+      });
     }
 
     function khopTuKhoa(item, q) {
@@ -265,11 +342,10 @@
       document.getElementById("khongCoKetQua").classList.toggle("hidden", list.length > 0);
 
       khung.innerHTML = list.map(item => {
-        // Mục Đồ Họa: không banner, chỉ logo nhỏ + chữ + nút Link Tải
         if (item.danhMuc === "Đồ Họa") {
           const nut = (item.nut && item.nut[0]) || { ten: "Link Tải", link: "" };
           const logo = item.logoNho
-            ? `<img src="${esc(item.logoNho)}" alt="" class="h-full w-full object-cover" />`
+            ? `<img src="${esc(item.logoNho)}" alt="" loading="eager" decoding="async" class="img-smooth h-full w-full object-cover" />`
             : `<i data-lucide="sparkles" class="h-5 w-5 text-green-500"></i>`;
           return `
             <article id="card-${item._idx}" class="box sm:col-span-2 lg:col-span-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl p-3.5">
@@ -286,7 +362,6 @@
             </article>`;
         }
 
-        // Mục GTAV (có ADR/iOS + ngày update + 3 nút) & Mod Xe (gọn 1 nút)
         const laGtav = item.danhMuc === "GTAV";
         const osHtml = laGtav && item.heDieuHanh
           ? `<span class="absolute right-2.5 top-2.5 rounded-md px-2.5 py-0.5 text-[11px] font-black text-slate-950 ${item.heDieuHanh.toLowerCase() === "ios" ? "bg-sky-400" : "bg-green-400"}">${esc(item.heDieuHanh)}</span>`
@@ -304,8 +379,8 @@
 
         return `
           <article id="card-${item._idx}" class="box flex flex-col overflow-hidden rounded-2xl">
-            <div class="relative ${laGtav ? "aspect-video" : "aspect-[16/8]"} bg-black">
-              <img src="${esc(layAnh(item))}" alt="${esc(item.ten)}" class="h-full w-full object-cover" />
+            <div class="img-wrap relative ${laGtav ? "aspect-video" : "aspect-[16/8]"}">
+              <img src="${esc(layAnh(item))}" data-fallback="${esc(layAnhDuPhong(item))}" alt="${esc(item.ten)}" loading="eager" decoding="async" fetchpriority="high" class="img-smooth h-full w-full object-cover" />
               ${osHtml}
             </div>
             <div class="flex flex-1 flex-col gap-2.5 p-3.5">
@@ -319,6 +394,7 @@
           </article>`;
       }).join("");
 
+      kichHoatHienAnh(khung);
       if (window.lucide) lucide.createIcons();
     }
 
@@ -329,12 +405,22 @@
       document.getElementById("tenWebBanner").textContent = CAI_DAT.tenWeb;
       document.getElementById("tenWebFooter").textContent = CAI_DAT.tenWeb;
       document.getElementById("moTaBanner").textContent = CAI_DAT.moTaBanner;
-      document.getElementById("imgBanner").src = CAI_DAT.anhBanner || ANH_MAC_DINH[0];
+
+      const bannerEl = document.getElementById("imgBanner");
+      bannerEl.dataset.fallback = ANH_MAC_DINH[0];
+      bannerEl.src = CAI_DAT.anhBanner || ANH_MAC_DINH[0];
+      kichHoatHienAnh(bannerEl.parentElement);
+
       document.getElementById("btnTele").href = CAI_DAT.linkTelegram;
       document.getElementById("btnTiktok").href = CAI_DAT.linkTikTok;
 
       if (CAI_DAT.logoWeb) {
-        document.getElementById("logoBox").innerHTML = `<img src="${esc(CAI_DAT.logoWeb)}" alt="Logo" class="h-full w-full object-cover" />`;
+        const logoBox = document.getElementById("logoBox");
+        logoBox.innerHTML = `<img src="${esc(CAI_DAT.logoWeb)}" alt="Logo" loading="eager" decoding="async" fetchpriority="high" class="h-full w-full object-cover" />`;
+        const logoImg = logoBox.querySelector("img");
+        logoImg.addEventListener("error", () => {
+          logoBox.innerHTML = `<span class="font-gaming text-sm text-green-500">VT</span>`;
+        }, { once: true });
       }
 
       let saved = null;
